@@ -1,32 +1,95 @@
-# Project Title
+# access-key-permission-review-module
 
-access-key-permission-review-module
+ISF28「入退室管理台帳 自社用」のアクセスキー権限レビュー作業を自動化するGoogle Apps Scriptモジュールです。
 
-## Project Overview
+## 概要
 
-This project has been created to automate a part of the review process in the "ISF28 入退室管理台帳 自社用".   
-Extract data from multiple spreadsheets to identify individuals for review.  
+「DC Card Key 電子錠カード管理」スプレッドシートに対して以下の処理を行います。
 
-## Project Purpose
+1. 別スプレッドシートの `GroupUsers` シートから対象部署のユーザーを抽出し、「対象のグループアドレスリスト」シートに書き出す
+2. 「対象のグループアドレスリスト」と「協力先リスト」を結合した「入室可能者リスト」シートを作成する
+3. 「ISO印刷用」シートにレビュー用フォーミュラをセットする
 
-The purpose of this project is to streamline the access review process by extracting relevant data, identifying common elements, and creating a user list for review.
+## ファイル構成
 
-## Project Configuration
+```
+src/
+├── constants.js                    # シート名・スクリプトプロパティキーの定数定義
+├── accessKeyPermissionReviewModule.js  # メイン処理
+└── setBordersAndFormat.js          # 罫線・条件付き書式のセット
+```
 
-Before running the project, you need to configure the following script properties:
-- `formula`: The formula to retrieve member information.
-- `spreadsheetId`: The ID of the "DC Card Key 電子錠カード管理" Google Spreadsheet.
-- `targetGroupAddresses`: The email address of the member to be authorized.　Write in the format `["aaa@example.com", "bbb@example.com"]`.
-- `formulaForReview`: The formula to be used for access review.
+## スクリプトプロパティ
 
-You can set these script properties in the Google Apps Script project associated with your Google Spreadsheet. These properties define essential parameters for the automation process.
+GASプロジェクトのスクリプトプロパティに以下を設定してください。
 
+| キー                      | 説明                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `spreadsheetId`           | 「DC Card Key 電子錠カード管理」スプレッドシートのID                            |
+| `groupUsersSpreadsheetId` | `GroupUsers` シートを含むスプレッドシートのID                                   |
+| `targetDepartments`       | レビュー対象とする部署名。カンマ区切りで複数指定可能（例: `〇〇部　××室,△△部`） |
+| `formulaForReview`        | 「ISO印刷用」シートのH8セルにセットするフォーミュラ                             |
 
-## Usage
+## 使い方
 
-1. Set up the Google Spreadsheet.
-2. Configure script properties.
-3. Run the `extractAccessReviewInfo()` function to automate the access review process.
+### アクセスレビュー情報の抽出
 
-For detailed instructions and usage examples, please refer to "D013-3 SEアシスタントマニュアル（年次）".
+`extractAccessReviewInfo()` を実行します。
 
+**前提条件**
+
+- 「DC Card Key 電子錠カード管理」スプレッドシートに「ISO印刷用」シートが存在すること
+- `GroupUsers` シートの構成:
+  - A列: ユーザー情報
+  - B列: 部署名
+  - C列: 除外フラグ（`×` の場合は対象外）
+  - 1行目: 見出し行
+
+**処理結果として作成・更新されるシート**
+
+| シート名                     | 内容                                               |
+| ---------------------------- | -------------------------------------------------- |
+| 対象のグループアドレスリスト | 対象部署かつ除外フラグなしのユーザー一覧（非表示） |
+| 協力先リスト                 | 手動入力用（自動クリアされます）                   |
+| 入室可能者リスト             | 上記2シートを結合したリスト（非表示）              |
+
+### 罫線のセット
+
+`setRangeBorders()` を実行します。「ISO印刷用」シートの8行目以降のデータ範囲（A〜G列）に黒の実線罫線をセットします。
+
+### 条件付き書式のセット
+
+`setCondFormatRule()` を実行します。「ISO印刷用」シートのA8:G1000に以下の条件付き書式をセットします。
+
+- C列またはD列が**今年度（4月〜翌3月）内**の行 → 青字（`#4A86E8`）
+- それ以外 → 黒字
+
+※ 既存の条件付き書式はすべて上書きされます。
+
+## ライブラリとしての利用
+
+このプロジェクトはGASライブラリとして公開されており、他のGASプロジェクトから呼び出して使用します。
+
+呼び出し元プロジェクトでの設定手順：
+
+1. GASエディタの「ライブラリ」からこのプロジェクトのスクリプトIDを追加する
+2. 呼び出し元プロジェクトのスクリプトプロパティに必要なキーを設定する（[スクリプトプロパティ](#スクリプトプロパティ)を参照）
+3. 各関数をライブラリ名を付けて呼び出す（例: `AccessKeyPermissionReviewModule.extractAccessReviewInfo()`）
+
+## デプロイ
+
+[clasp](https://github.com/google/clasp) を使用してデプロイします。
+
+`.clasp.json` はgit管理対象外のため、初回セットアップ時に `.clasp.json.sample` をコピーして作成してください。
+
+```bash
+cp .clasp.json.sample .clasp.json
+```
+
+`scriptId` にこのプロジェクトのスクリプトIDを設定した後、以下を実行します。
+
+```bash
+clasp push
+```
+
+詳細な操作手順については「D013-3 SEアシスタントマニュアル（年次）」を参照してください。
